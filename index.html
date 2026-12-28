@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111827">
+  <meta name="description" content="Keep track of hostel expenses, food stock, shopping and recipes.">
+  <title>Hostel Life Manager by Ben Reji</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="page-shell">
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="Hostel Life Manager home">
+        <span class="brand-mark" aria-hidden="true">H</span>
+        <span>Hostel Life Manager <span class="brand-by">by Ben Reji</span></span>
+      </a>
+      <div id="user-bar" class="user-bar" hidden>
+        <span id="user-email" class="user-email"></span>
+        <button id="logout-button" class="button button-quiet button-small" type="button">Log out</button>
+      </div>
+    </header>
+
+    <div id="setup-message" class="notice notice-info" role="status" hidden></div>
+    <div id="global-message" class="notice" role="status" aria-live="polite" hidden></div>
+
+    <main>
+      <section id="auth-view" class="auth-layout" aria-labelledby="welcome-heading">
+        <div class="welcome-copy">
+          <p class="eyebrow">YOUR HOSTEL, ORGANIZED</p>
+          <h1 id="welcome-heading">Make hostel life<br><span>a little simpler.</span></h1>
+          <p>One calm place to manage shared spending, food supplies, shopping and the recipes you love.</p>
+          <div class="welcome-points">
+            <span>✦ Know where your money goes</span>
+            <span>✦ Keep your kitchen in check</span>
+            <span>✦ Make the next shop easier</span>
+          </div>
+        </div>
+        <div class="auth-card">
+          <p class="eyebrow">WELCOME IN</p>
+          <h2>Sign in or create an account</h2>
+          <p class="muted">Your hostel dashboard is just a moment away.</p>
+          <form id="auth-form" class="stack-form">
+            <label for="auth-email">Email address</label>
+            <input id="auth-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required>
+            <label for="auth-password">Password</label>
+            <input id="auth-password" name="password" type="password" autocomplete="current-password" minlength="6" placeholder="At least 6 characters" required>
+            <div class="auth-actions">
+              <button id="login-button" class="button button-primary" type="submit" name="auth-action" value="login">Log in</button>
+              <button id="signup-button" class="button button-secondary" type="submit" name="auth-action" value="signup">Create account</button>
+            </div>
+          </form>
+          <p id="auth-message" class="form-message" role="status" aria-live="polite"></p>
+          <p class="fine-print">Your data is private to your account and protected by Supabase Row Level Security.</p>
+        </div>
+      </section>
+
+      <section id="app-view" hidden>
+        <div class="page-heading">
+          <div>
+            <p class="eyebrow">YOUR OVERVIEW</p>
+            <h1>Good to see you<span class="heading-dot">.</span></h1>
+            <p class="muted">A little snapshot of your hostel life today.</p>
+          </div>
+          <span id="today-label" class="date-pill"></span>
+        </div>
+
+        <nav class="tabs" aria-label="Main navigation">
+          <button class="tab-button is-active" data-view="dashboard" type="button">Overview</button>
+          <button class="tab-button" data-view="expenses" type="button">Expenses</button>
+          <button class="tab-button" data-view="food-stock" type="button">Food stock</button>
+          <button class="tab-button" data-view="shopping" type="button">Shopping</button>
+          <button class="tab-button" data-view="recipes" type="button">Recipes</button>
+        </nav>
+
+        <div id="loading-indicator" class="loading-line" role="status" hidden><span class="spinner"></span> Loading your hostel data…</div>
+
+        <section id="view-dashboard" class="content-view" aria-label="Dashboard">
+          <div class="stats-grid">
+            <article class="stat-card">
+              <div class="stat-icon icon-lilac" aria-hidden="true">₹</div>
+              <p class="stat-label">Total expenses</p>
+              <p id="total-expenses" class="stat-value">₹0</p>
+              <p class="stat-note">All recorded expenses</p>
+            </article>
+            <article class="stat-card">
+              <div class="stat-icon icon-mint" aria-hidden="true">↗</div>
+              <p class="stat-label">Food this week</p>
+              <p id="weekly-food" class="stat-value">₹0</p>
+              <p class="stat-note">Food category, Monday onward</p>
+            </article>
+            <article class="stat-card">
+              <div class="stat-icon icon-amber" aria-hidden="true">◈</div>
+              <p class="stat-label">Food in stock</p>
+              <p id="stock-count" class="stat-value">0</p>
+              <p class="stat-note">Items on your list</p>
+            </article>
+            <article class="stat-card">
+              <div class="stat-icon icon-blue" aria-hidden="true">☷</div>
+              <p class="stat-label">To pick up</p>
+              <p id="shopping-count" class="stat-value">0</p>
+              <p class="stat-note">Pending shopping items</p>
+            </article>
+          </div>
+          <article class="budget-card">
+            <div class="budget-top">
+              <div>
+                <p class="eyebrow">WEEKLY FOOD LIMIT</p>
+                <h2>Keep your food budget in check</h2>
+              </div>
+              <p id="budget-amount" class="budget-amount">₹0 <span>/ ₹1,000</span></p>
+            </div>
+            <div class="progress-track" role="progressbar" aria-label="Weekly food spending" aria-valuemin="0" aria-valuemax="1000" aria-valuenow="0">
+              <div id="budget-progress" class="progress-fill"></div>
+            </div>
+            <p id="budget-note" class="budget-note">You have ₹1,000 left for food this week.</p>
+          </article>
+          <div class="dashboard-bottom">
+            <article class="panel">
+              <div class="panel-heading"><div><p class="eyebrow">RECENT ACTIVITY</p><h2>Latest expenses</h2></div><button class="text-button" data-go="expenses" type="button">View all <span aria-hidden="true">→</span></button></div>
+              <div id="recent-expenses" class="compact-list"></div>
+            </article>
+            <article class="panel">
+              <div class="panel-heading"><div><p class="eyebrow">DON'T FORGET</p><h2>Shopping list</h2></div><button class="text-button" data-go="shopping" type="button">Open list <span aria-hidden="true">→</span></button></div>
+              <div id="dashboard-shopping" class="compact-list"></div>
+            </article>
+          </div>
+        </section>
+
+        <section id="view-expenses" class="content-view" aria-label="Expenses" hidden>
+          <div class="section-intro"><div><p class="eyebrow">MONEY MATTERS</p><h2>Expenses</h2><p class="muted">Keep shared costs visible and your budget predictable.</p></div></div>
+          <div class="workspace-grid">
+            <form id="expense-form" class="panel entry-form">
+              <p class="eyebrow">NEW RECORD</p><h3>Add an expense</h3>
+              <label for="expense-name">What was it?</label><input id="expense-name" name="name" maxlength="100" placeholder="e.g. Vegetables" required>
+              <div class="form-row">
+                <div><label for="expense-amount">Amount (₹)</label><input id="expense-amount" name="amount" type="number" min="0.01" step="0.01" placeholder="0.00" required></div>
+                <div><label for="expense-category">Category</label><select id="expense-category" name="category" required><option value="Food">Food</option><option value="Utilities">Utilities</option><option value="Travel">Travel</option><option value="Supplies">Supplies</option><option value="Other">Other</option></select></div>
+              </div>
+              <label for="expense-date">Date</label><input id="expense-date" name="expense_date" type="date" required>
+              <button class="button button-primary" type="submit">Add expense <span aria-hidden="true">＋</span></button>
+            </form>
+            <div class="panel list-panel">
+              <div class="panel-heading"><div><p class="eyebrow">YOUR RECORDS</p><h3>All expenses</h3></div><span id="expense-total-badge" class="count-badge">0</span></div>
+              <label class="search-wrap"><span class="sr-only">Search expenses</span><span aria-hidden="true">⌕</span><input id="expense-search" type="search" placeholder="Search expenses…"></label>
+              <div id="expense-list" class="data-list"></div>
+            </div>
+          </div>
+        </section>
+
+        <section id="view-food-stock" class="content-view" aria-label="Food stock" hidden>
+          <div class="section-intro"><div><p class="eyebrow">WHAT'S IN THE KITCHEN</p><h2>Food stock</h2><p class="muted">Track what you have and use things before they expire.</p></div></div>
+          <div class="workspace-grid">
+            <form id="stock-form" class="panel entry-form">
+              <p class="eyebrow">STOCK UP</p><h3>Add food stock</h3>
+              <label for="stock-name">Item name</label><input id="stock-name" name="item_name" maxlength="100" placeholder="e.g. Milk" required>
+              <div class="form-row">
+                <div><label for="stock-quantity">Quantity</label><input id="stock-quantity" name="quantity" maxlength="40" placeholder="e.g. 2 packs" required></div>
+                <div><label for="stock-expiry">Expiry date <span class="optional">(optional)</span></label><input id="stock-expiry" name="expiry_date" type="date"></div>
+              </div>
+              <button class="button button-primary" type="submit">Add to stock <span aria-hidden="true">＋</span></button>
+            </form>
+            <div class="panel list-panel">
+              <div class="panel-heading"><div><p class="eyebrow">ON HAND</p><h3>Your food stock</h3></div><span id="stock-total-badge" class="count-badge">0</span></div>
+              <label class="search-wrap"><span class="sr-only">Search food stock</span><span aria-hidden="true">⌕</span><input id="stock-search" type="search" placeholder="Search your stock…"></label>
+              <div id="stock-list" class="data-list"></div>
+            </div>
+          </div>
+        </section>
+
+        <section id="view-shopping" class="content-view" aria-label="Shopping" hidden>
+          <div class="section-intro"><div><p class="eyebrow">NEXT TIME YOU'RE OUT</p><h2>Shopping list</h2><p class="muted">Add what you need, then check it off as you go.</p></div></div>
+          <div class="workspace-grid">
+            <form id="shopping-form" class="panel entry-form">
+              <p class="eyebrow">ADD TO THE LIST</p><h3>What's running low?</h3>
+              <label for="shopping-name">Item name</label><input id="shopping-name" name="item_name" maxlength="100" placeholder="e.g. Dish soap" required>
+              <label for="shopping-quantity">Quantity <span class="optional">(optional)</span></label><input id="shopping-quantity" name="quantity" maxlength="40" placeholder="e.g. 1 bottle">
+              <button class="button button-primary" type="submit">Add to shopping list <span aria-hidden="true">＋</span></button>
+            </form>
+            <div class="panel list-panel">
+              <div class="panel-heading"><div><p class="eyebrow">YOUR CHECKLIST</p><h3>Shopping items</h3></div><span id="shopping-total-badge" class="count-badge">0</span></div>
+              <label class="search-wrap"><span class="sr-only">Search shopping list</span><span aria-hidden="true">⌕</span><input id="shopping-search" type="search" placeholder="Search shopping list…"></label>
+              <div id="shopping-list" class="data-list"></div>
+            </div>
+          </div>
+        </section>
+
+        <section id="view-recipes" class="content-view" aria-label="Recipes" hidden>
+          <div class="section-intro"><div><p class="eyebrow">GOOD FOOD, GOOD COMPANY</p><h2>Recipes</h2><p class="muted">Save the meals that make hostel life feel like home.</p></div></div>
+          <div class="workspace-grid">
+            <form id="recipe-form" class="panel entry-form">
+              <p class="eyebrow">SAVE A FAVOURITE</p><h3>Add a recipe</h3>
+              <label for="recipe-title">Recipe title</label><input id="recipe-title" name="title" maxlength="120" placeholder="e.g. Quick masala pasta" required>
+              <label for="recipe-ingredients">Ingredients</label><textarea id="recipe-ingredients" name="ingredients" rows="4" maxlength="3000" placeholder="List ingredients, one per line…" required></textarea>
+              <label for="recipe-steps">Steps</label><textarea id="recipe-steps" name="steps" rows="5" maxlength="5000" placeholder="How do you make it?" required></textarea>
+              <button class="button button-primary" type="submit">Save recipe <span aria-hidden="true">＋</span></button>
+            </form>
+            <div class="panel list-panel">
+              <div class="panel-heading"><div><p class="eyebrow">YOUR COLLECTION</p><h3>Saved recipes</h3></div><span id="recipe-total-badge" class="count-badge">0</span></div>
+              <label class="search-wrap"><span class="sr-only">Search recipes</span><span aria-hidden="true">⌕</span><input id="recipe-search" type="search" placeholder="Search recipes…"></label>
+              <div id="recipe-list" class="data-list"></div>
+            </div>
+          </div>
+        </section>
+      </section>
+    </main>
+    <footer><span>Hostel Life Manager</span><span>Made for everyday hostel life <span class="footer-heart">♥</span></span></footer>
+  </div>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
