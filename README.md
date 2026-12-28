@@ -9,7 +9,7 @@ Version 2 adds income tracking, an income/expense/balance summary and editing fo
 1. In the Supabase dashboard for the project configured in `config.js`, open **Project Settings → API**.
 2. Copy the project's **publishable key** (or legacy `anon` public key) and replace `PASTE_YOUR_PUBLISHABLE_KEY_HERE` in `config.js`.
 3. Keep the Supabase URL in `config.js` as configured. Never put a secret key or `service_role` key in this frontend.
-4. In Supabase **Authentication → URL Configuration**, add the app's local and deployed URLs to the allowed redirect URLs. For GitHub Pages, this is typically `https://<username>.github.io/<repository>/`.
+4. In Supabase **Authentication → URL Configuration**, add the app's local and deployed URLs to the allowed redirect URLs. Password reset links redirect to the current app URL with query parameters and hash removed, so allow that exact app URL. For GitHub Pages, this is typically `https://<username>.github.io/<repository>/`.
 5. In **Authentication → Providers → Email**, configure email confirmation as desired. When confirmation is enabled, new users are told to confirm their address before logging in.
 
 The app expects the existing `income`, `expenses`, `food_stock`, `shopping_items` and `recipes` tables and their Row Level Security policies. Ensure each table's policies let authenticated users select, insert, update and delete only their own rows. For example, policies should check `auth.uid() = user_id` for the table's `user_id` column. Keep RLS enabled.
@@ -36,6 +36,7 @@ GitHub Pages is static hosting; it does not need a build step or a backend serve
 ## Features
 
 - Email/password sign up, login and logout
+- Forgot-password email flow, recovery-link validation and in-app new-password confirmation
 - Income records with source, amount, date and optional note; add, search, edit and delete
 - Dashboard totals for income, expenses and current balance (income minus expenses)
 - Add, search, edit and delete expenses, food stock, shopping items and recipes

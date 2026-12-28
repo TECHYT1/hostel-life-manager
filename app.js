@@ -12,7 +12,10 @@
     shopping: [],
     recipes: [],
     editing: null,
-    loading: false
+    loading: false,
+    recoveryMode: false,
+    recoveryRequested: false,
+    invalidRecoveryLink: false
   };
   const forms = {
     income: {
@@ -103,6 +106,12 @@
     element.classList.toggle("error", Boolean(isError));
   }
 
+  function showResetPasswordMessage(message, isError) {
+    const element = byId("reset-password-message");
+    element.textContent = message || "";
+    element.classList.toggle("error", Boolean(isError));
+  }
+
   function setAuthBusy(isBusy) {
     byId("login-button").disabled = isBusy;
     byId("signup-button").disabled = isBusy;
@@ -110,9 +119,40 @@
     byId("signup-button").textContent = isBusy ? "Please wait…" : "Create account";
   }
 
-  function setAuthenticated(user) {
+  function showRecoveryForm(user) {
     state.user = user || null;
+    state.recoveryMode = true;
+    state.recoveryRequested = true;
+    state.invalidRecoveryLink = false;
+    byId("auth-view").hidden = true;
+    byId("reset-password-view").hidden = false;
+    byId("app-view").hidden = true;
+    byId("user-bar").hidden = true;
+    byId("global-message").hidden = true;
+    showResetPasswordMessage("", false);
+  }
+
+  function showExpiredRecoveryLink() {
+    state.user = null;
+    state.recoveryMode = false;
+    state.recoveryRequested = false;
+    state.invalidRecoveryLink = true;
+    byId("auth-view").hidden = false;
+    byId("reset-password-view").hidden = true;
+    byId("app-view").hidden = true;
+    byId("user-bar").hidden = true;
+    byId("user-email").textContent = "";
+    byId("global-message").hidden = true;
+    showAuthMessage("This password reset link is invalid or has expired. Request a new reset email and try again.", true);
+  }
+
+  async function setAuthenticated(user) {
+    state.user = user || null;
+    state.recoveryMode = false;
+    state.recoveryRequested = false;
+    state.invalidRecoveryLink = false;
     byId("auth-view").hidden = Boolean(user);
+    byId("reset-password-view").hidden = true;
     byId("app-view").hidden = !user;
     byId("user-bar").hidden = !user;
     byId("user-email").textContent = user ? user.email || "" : "";
@@ -121,7 +161,7 @@
       byId("today-label").textContent = new Intl.DateTimeFormat("en-IN", {
         weekday: "short", day: "numeric", month: "short"
       }).format(new Date());
-      loadData();
+      return loadData();
     } else {
       state.editing = null;
       Object.keys(forms).forEach((table) => resetForm(forms[table]));
@@ -130,6 +170,7 @@
       state.stock = [];
       state.shopping = [];
       state.recipes = [];
+      return false;
     }
   }
 
@@ -421,6 +462,7 @@
       const action = event.submitter ? event.submitter.value : "login";
       const email = byId("auth-email").value.trim();
       const password = byId("auth-password").value;
+      state.invalidRecoveryLink = false;
       showAuthMessage("", false);
       setAuthBusy(true);
       try {
@@ -441,6 +483,72 @@
         showAuthMessage(error.message || "Authentication failed. Please try again.", true);
       } finally {
         setAuthBusy(false);
+      }
+    });
+
+    byId("forgot-password-button").addEventListener("click", async () => {
+      const email = byId("auth-email").value.trim();
+      showAuthMessage("", false);
+      if (!email) {
+        showAuthMessage("Enter your email address above before requesting a reset link.", true);
+        byId("auth-email").focus();
+        return;
+      }
+
+      const button = byId("forgot-password-button");
+      button.disabled = true;
+      button.textContent = "Sending reset link…";
+      try {
+        const { error } = await state.client.auth.resetPasswordForEmail(email, {
+          redirectTo: getResetRedirectUrl()
+        });
+        if (error) throw error;
+        showAuthMessage("If an account exists for this email, a password reset link has been sent.", false);
+      } catch (error) {
+        showAuthMessage("Couldn't send the reset email: " + (error.message || "Please try again."), true);
+      } finally {
+        button.disabled = false;
+        button.textContent = "Forgot password?";
+      }
+    });
+
+    byId("reset-password-form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const password = byId("new-password").value;
+      const confirmation = byId("confirm-password").value;
+      showResetPasswordMessage("", false);
+      if (password.length < 6 || confirmation.length < 6) {
+        showResetPasswordMessage("Both passwords must be at least 6 characters long.", true);
+        return;
+      }
+      if (password !== confirmation) {
+        showResetPasswordMessage("The passwords do not match. Please check both fields.", true);
+        return;
+      }
+
+      const button = byId("update-password-button");
+      button.disabled = true;
+      button.textContent = "Updating password…";
+      try {
+        const { data, error } = await state.client.auth.updateUser({ password });
+        if (error) throw error;
+        const loaded = await setAuthenticated(data.user || state.user);
+        byId("reset-password-form").reset();
+        if (loaded) {
+          showMessage("Password updated successfully. You're now signed in.", "success");
+        } else {
+          const loadError = byId("global-message").textContent;
+          showMessage("Password updated, but your dashboard could not load. " + loadError, "error");
+        }
+      } catch (error) {
+        if (state.recoveryMode && isExpiredRecoveryError(error)) {
+          showExpiredRecoveryLink();
+        } else {
+          showResetPasswordMessage(error.message || "Couldn't update your password. Please try again.", true);
+        }
+      } finally {
+        button.disabled = false;
+        button.textContent = "Update password";
       }
     });
 
@@ -503,6 +611,31 @@
     document.querySelectorAll(".content-view").forEach((section) => { section.hidden = section.id !== "view-" + viewName; });
   }
 
+  function getResetRedirectUrl() {
+    const url = new URL(window.location.href);
+    url.search = "";
+    url.hash = "";
+    return url.toString();
+  }
+
+  function readRecoveryLinkState() {
+    const url = new URL(window.location.href);
+    const hashParams = new URLSearchParams(url.hash.replace(/^#/, ""));
+    const params = [url.searchParams, hashParams];
+    return {
+      requested: params.some((search) => search.get("type") === "recovery"),
+      invalid: params.some((search) =>
+        search.has("error") || search.has("error_code") || search.has("error_description")
+      )
+    };
+  }
+
+  function isExpiredRecoveryError(error) {
+    const message = String(error.message || "").toLowerCase();
+    const code = String(error.code || "").toLowerCase();
+    return error.status === 401 || /expired|invalid.*(token|link)|token.*(expired|invalid)|session.*missing|missing.*session|otp/.test(message + " " + code);
+  }
+
   function initialize() {
     const key = window.SUPABASE_PUBLISHABLE_KEY;
     if (!window.SUPABASE_URL || !key || key === SETUP_KEY) {
@@ -516,16 +649,43 @@
       byId("setup-message").hidden = false;
       return;
     }
+    const recoveryLink = readRecoveryLinkState();
+    state.recoveryRequested = recoveryLink.requested;
+    state.invalidRecoveryLink = recoveryLink.invalid;
     state.client = window.supabase.createClient(window.SUPABASE_URL, key);
     bindEvents();
+    if (state.invalidRecoveryLink) showExpiredRecoveryLink();
     state.client.auth.getSession().then(({ data, error }) => {
       if (error) {
-        showAuthMessage("Couldn't check your session: " + error.message, true);
+        if (state.recoveryRequested || state.invalidRecoveryLink) {
+          showExpiredRecoveryLink();
+        } else {
+          showAuthMessage("Couldn't check your session: " + error.message, true);
+        }
+        return;
+      }
+      if (state.invalidRecoveryLink) {
+        showExpiredRecoveryLink();
+        return;
+      }
+      if (state.recoveryRequested) {
+        if (data.session) showRecoveryForm(data.session.user);
+        else showExpiredRecoveryLink();
         return;
       }
       setAuthenticated(data.session ? data.session.user : null);
     });
-    state.client.auth.onAuthStateChange((_event, session) => {
+    state.client.auth.onAuthStateChange((event, session) => {
+      if (event === "PASSWORD_RECOVERY") {
+        if (session && !state.invalidRecoveryLink) showRecoveryForm(session.user);
+        else showExpiredRecoveryLink();
+        return;
+      }
+      if (state.invalidRecoveryLink) return;
+      if (state.recoveryMode && !session) {
+        showExpiredRecoveryLink();
+        return;
+      }
       if (session && (!state.user || state.user.id !== session.user.id)) setAuthenticated(session.user);
       if (!session && state.user) setAuthenticated(null);
     });

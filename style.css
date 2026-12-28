@@ -111,6 +111,7 @@ textarea { resize: vertical; min-height: 78px; line-height: 1.5; }
 .panel-heading h2, .panel-heading h3 { margin: 0; font-size: 16px; letter-spacing: -.4px; }
 .text-button { padding: 6px 0 6px 8px; border: 0; background: transparent; color: #b0a4ff; font-size: 11px; cursor: pointer; white-space: nowrap; }
 .text-button:hover { color: #d5ceff; }
+.forgot-password-button { align-self: flex-end; margin: -10px 0 11px; padding: 2px 0; }
 .compact-list, .data-list { display: grid; }
 .compact-item, .data-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
 .compact-item { padding: 10px 0; border-top: 1px solid #263243; }
