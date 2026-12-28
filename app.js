@@ -6,11 +6,69 @@
   const state = {
     client: null,
     user: null,
+    income: [],
     expenses: [],
     stock: [],
     shopping: [],
     recipes: [],
+    editing: null,
     loading: false
+  };
+  const forms = {
+    income: {
+      table: "income", collection: "income", formId: "income-form",
+      fields: ["source", "amount", "income_date", "note"],
+      addTitle: "Add income", editTitle: "Edit income", addButton: "Add income", editButton: "Update income",
+      added: "Income added.", updated: "Income updated.",
+      transform: (values) => {
+        values.source = values.source.trim();
+        values.amount = Number(values.amount);
+        values.note = values.note.trim();
+      }
+    },
+    expenses: {
+      table: "expenses", collection: "expenses", formId: "expense-form",
+      fields: ["name", "amount", "category", "expense_date"],
+      addTitle: "Add an expense", editTitle: "Edit expense", addButton: "Add expense", editButton: "Update expense",
+      added: "Expense added.", updated: "Expense updated.",
+      transform: (values) => {
+        values.name = values.name.trim();
+        values.amount = Number(values.amount);
+      }
+    },
+    food_stock: {
+      table: "food_stock", collection: "stock", formId: "stock-form",
+      fields: ["item_name", "quantity", "expiry_date"],
+      addTitle: "Add food stock", editTitle: "Edit food stock", addButton: "Add to stock", editButton: "Update stock",
+      added: "Food stock item added.", updated: "Food stock item updated.",
+      transform: (values) => {
+        values.item_name = values.item_name.trim();
+        values.quantity = values.quantity.trim();
+        if (!values.expiry_date) values.expiry_date = null;
+      }
+    },
+    shopping_items: {
+      table: "shopping_items", collection: "shopping", formId: "shopping-form",
+      fields: ["item_name", "quantity"],
+      addTitle: "What's running low?", editTitle: "Edit shopping item", addButton: "Add to shopping list", editButton: "Update item",
+      added: "Shopping item added.", updated: "Shopping item updated.",
+      transform: (values, record) => {
+        values.item_name = values.item_name.trim();
+        values.quantity = values.quantity.trim();
+        values.is_done = record ? record.is_done : false;
+      }
+    },
+    recipes: {
+      table: "recipes", collection: "recipes", formId: "recipe-form",
+      fields: ["title", "ingredients", "steps"],
+      addTitle: "Add a recipe", editTitle: "Edit recipe", addButton: "Save recipe", editButton: "Update recipe",
+      added: "Recipe saved.", updated: "Recipe updated.",
+      transform: (values) => {
+        values.title = values.title.trim();
+        values.ingredients = values.ingredients.trim();
+        values.steps = values.steps.trim();
+      }
+    }
   };
 
   const byId = (id) => document.getElementById(id);
@@ -35,7 +93,7 @@
   function showMessage(message, type) {
     const element = byId("global-message");
     element.textContent = message;
-    element.className = "notice" + (type === "info" ? " notice-info" : "");
+    element.className = "notice" + (type === "info" ? " notice-info" : type === "success" ? " notice-success" : "");
     element.hidden = !message;
   }
 
@@ -65,6 +123,9 @@
       }).format(new Date());
       loadData();
     } else {
+      state.editing = null;
+      Object.keys(forms).forEach((table) => resetForm(forms[table]));
+      state.income = [];
       state.expenses = [];
       state.stock = [];
       state.shopping = [];
@@ -72,34 +133,45 @@
     }
   }
 
-  async function loadData() {
-    if (!state.client || !state.user) return;
+  async function loadData(keepMessage) {
+    if (!state.client || !state.user) return false;
     state.loading = true;
     byId("loading-indicator").hidden = false;
-    showMessage("", "");
-    const results = await Promise.all([
-      state.client.from("expenses").select("*").order("expense_date", { ascending: false }),
-      state.client.from("food_stock").select("*").order("created_at", { ascending: false }),
-      state.client.from("shopping_items").select("*").order("created_at", { ascending: false }),
-      state.client.from("recipes").select("*").order("created_at", { ascending: false })
-    ]);
-    state.loading = false;
-    byId("loading-indicator").hidden = true;
-    const names = ["expenses", "food stock", "shopping list", "recipes"];
-    const failed = results.findIndex((result) => result.error);
-    if (failed !== -1) {
-      showMessage("Couldn't load " + names[failed] + ": " + results[failed].error.message, "error");
-      return;
+    if (!keepMessage) showMessage("", "");
+    try {
+      const results = await Promise.all([
+        state.client.from("income").select("*").order("income_date", { ascending: false }),
+        state.client.from("expenses").select("*").order("expense_date", { ascending: false }),
+        state.client.from("food_stock").select("*").order("created_at", { ascending: false }),
+        state.client.from("shopping_items").select("*").order("created_at", { ascending: false }),
+        state.client.from("recipes").select("*").order("created_at", { ascending: false })
+      ]);
+      const names = ["income", "expenses", "food stock", "shopping list", "recipes"];
+      const failed = results.findIndex((result) => result.error);
+      if (failed !== -1) {
+        showMessage("Couldn't load " + names[failed] + ": " + results[failed].error.message, "error");
+        return false;
+      }
+      state.income = results[0].data || [];
+      state.expenses = results[1].data || [];
+      state.stock = results[2].data || [];
+      state.shopping = results[3].data || [];
+      state.recipes = results[4].data || [];
+      renderAll();
+      return true;
+    } catch (error) {
+      showMessage("Couldn't load your hostel data: " + (error.message || "Please try again."), "error");
+      return false;
+    } finally {
+      state.loading = false;
+      byId("loading-indicator").hidden = true;
     }
-    state.expenses = results[0].data || [];
-    state.stock = results[1].data || [];
-    state.shopping = results[2].data || [];
-    state.recipes = results[3].data || [];
-    renderAll();
   }
 
   function renderDashboard() {
+    const incomeTotal = state.income.reduce((total, item) => total + (Number(item.amount) || 0), 0);
     const expensesTotal = state.expenses.reduce((total, item) => total + (Number(item.amount) || 0), 0);
+    const balance = incomeTotal - expensesTotal;
     const now = new Date();
     const weekStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const dayOfWeek = (weekStart.getDay() + 6) % 7;
@@ -112,7 +184,10 @@
         ? total + (Number(item.amount) || 0) : total;
     }, 0);
     const pending = state.shopping.filter((item) => !item.is_done).length;
+    byId("total-income").textContent = money(incomeTotal);
     byId("total-expenses").textContent = money(expensesTotal);
+    byId("current-balance").textContent = money(balance);
+    byId("current-balance").classList.toggle("negative", balance < 0);
     byId("weekly-food").textContent = money(foodThisWeek);
     byId("stock-count").textContent = String(state.stock.length);
     byId("shopping-count").textContent = String(pending);
@@ -143,6 +218,29 @@
     ).join("") : '<div class="empty-state">Nothing pending. Your shopping list is clear.</div>';
   }
 
+  function actionButtons(table, item) {
+    const label = item.source || item.name || item.item_name || item.title;
+    return '<button class="edit-button" type="button" data-edit="' + escapeHtml(table) + '" data-id="' + escapeHtml(item.id) +
+      '" aria-label="Edit ' + escapeHtml(label) + '" title="Edit">Edit</button>' +
+      '<button class="delete-button" type="button" data-delete="' + escapeHtml(table) + '" data-id="' + escapeHtml(item.id) +
+      '" aria-label="Delete ' + escapeHtml(label) + '" title="Delete">×</button>';
+  }
+
+  function renderIncome() {
+    const query = byId("income-search").value.trim().toLowerCase();
+    const visible = state.income.filter((item) =>
+      [item.source, item.note, item.income_date].some((value) => String(value || "").toLowerCase().includes(query))
+    );
+    byId("income-total-badge").textContent = String(state.income.length);
+    byId("income-list").innerHTML = visible.length ? visible.map((item) =>
+      '<div class="data-row"><div class="item-main"><span class="item-title">' + escapeHtml(item.source) +
+      '</span><span class="item-subtitle">' + escapeHtml(shortDate(item.income_date)) +
+      (item.note ? " · " + escapeHtml(item.note) : "") + '</span></div><div class="row-trailing"><span class="item-amount">' +
+      escapeHtml(money(item.amount)) + '</span><div class="row-actions">' + actionButtons("income", item) +
+      "</div></div></div>"
+    ).join("") : '<div class="empty-state">' + (query ? "No income records match that search." : "No income recorded yet.") + "</div>";
+  }
+
   function renderExpenses() {
     const query = byId("expense-search").value.trim().toLowerCase();
     const visible = state.expenses.filter((item) =>
@@ -153,8 +251,7 @@
       '<div class="data-row"><div class="item-main"><span class="item-title">' + escapeHtml(item.name) +
       '</span><span class="item-subtitle">' + escapeHtml(item.category) + " · " + escapeHtml(shortDate(item.expense_date)) +
       '</span></div><div class="row-trailing"><span class="item-amount">' + escapeHtml(money(item.amount)) +
-      '</span><button class="delete-button" type="button" data-delete="expenses" data-id="' + escapeHtml(item.id) +
-      '" aria-label="Delete ' + escapeHtml(item.name) + '" title="Delete">×</button></div></div>'
+      '</span><div class="row-actions">' + actionButtons("expenses", item) + "</div></div></div>"
     ).join("") : '<div class="empty-state">' + (query ? "No expenses match that search." : "No expenses added yet.") + "</div>";
   }
 
@@ -176,8 +273,7 @@
     byId("stock-list").innerHTML = visible.length ? visible.map((item) =>
       '<div class="data-row"><div class="item-main"><span class="item-title">' + escapeHtml(item.item_name) +
       '</span><span class="item-subtitle">Quantity: ' + escapeHtml(item.quantity) + "</span>" + expiryMarkup(item.expiry_date) +
-      '</div><button class="delete-button" type="button" data-delete="food_stock" data-id="' + escapeHtml(item.id) +
-      '" aria-label="Delete ' + escapeHtml(item.item_name) + '" title="Delete">×</button></div>'
+      '</div><div class="row-actions">' + actionButtons("food_stock", item) + "</div></div>"
     ).join("") : '<div class="empty-state">' + (query ? "No stock items match that search." : "Your food stock is empty for now.") + "</div>";
   }
 
@@ -193,8 +289,7 @@
       '</span></div><div class="row-actions"><button class="toggle-button" type="button" data-toggle-shopping="' +
       escapeHtml(item.id) + '" aria-label="' + (item.is_done ? "Mark " + escapeHtml(item.item_name) + " as not done" : "Mark " +
       escapeHtml(item.item_name) + " as done") + '" title="' + (item.is_done ? "Mark not done" : "Mark done") + '">' +
-      (item.is_done ? "Undo" : "Done") + '</button><button class="delete-button" type="button" data-delete="shopping_items" data-id="' +
-      escapeHtml(item.id) + '" aria-label="Delete ' + escapeHtml(item.item_name) + '" title="Delete">×</button></div></div>'
+      (item.is_done ? "Undo" : "Done") + "</button>" + actionButtons("shopping_items", item) + "</div></div>"
     ).join("") : '<div class="empty-state">' + (query ? "No shopping items match that search." : "Your shopping list is empty.") + "</div>";
   }
 
@@ -207,70 +302,117 @@
     byId("recipe-list").innerHTML = visible.length ? visible.map((item) =>
       '<div class="data-row recipe-row"><div class="item-main"><span class="item-title">' + escapeHtml(item.title) +
       '</span><span class="recipe-details"><strong>Ingredients</strong>' + escapeHtml(item.ingredients) +
-      '<strong>Steps</strong>' + escapeHtml(item.steps) + '</span></div><button class="delete-button" type="button" data-delete="recipes" data-id="' +
-      escapeHtml(item.id) + '" aria-label="Delete ' + escapeHtml(item.title) + '" title="Delete">×</button></div>'
+      '<strong>Steps</strong>' + escapeHtml(item.steps) + '</span></div><div class="row-actions">' +
+      actionButtons("recipes", item) + "</div></div>"
     ).join("") : '<div class="empty-state">' + (query ? "No recipes match that search." : "Your recipe collection is waiting for its first favourite.") + "</div>";
   }
 
   function renderAll() {
     renderDashboard();
+    renderIncome();
     renderExpenses();
     renderStock();
     renderShopping();
     renderRecipes();
   }
 
-  async function withSubmit(form, submitButton, operation) {
-    if (state.loading) return;
-    state.loading = true;
-    submitButton.disabled = true;
-    showMessage("", "");
-    try {
-      await operation();
-      form.reset();
-      if (form.id === "expense-form") byId("expense-date").value = localDateValue(new Date());
-      await loadData();
-    } catch (error) {
-      showMessage(error.message || "Something went wrong. Please try again.", "error");
-    } finally {
-      state.loading = false;
-      submitButton.disabled = false;
-    }
+  function setFormMode(config, isEditing) {
+    const form = byId(config.formId);
+    form.querySelector("h3").textContent = isEditing ? config.editTitle : config.addTitle;
+    form.querySelector('button[type="submit"]').textContent = isEditing ? config.editButton : config.addButton;
+    form.querySelector(".cancel-edit").hidden = !isEditing;
   }
 
-  function bindForm(formId, table, fields, transform) {
-    const form = byId(formId);
-    form.addEventListener("submit", (event) => {
-      event.preventDefault();
-      const formData = new FormData(form);
-      const values = {};
-      fields.forEach((field) => { values[field] = formData.get(field); });
-      if (transform) transform(values);
-      values.user_id = state.user.id;
-      withSubmit(form, form.querySelector('button[type="submit"]'), async () => {
-        const { error } = await state.client.from(table).insert(values);
-        if (error) throw error;
-      });
-    });
+  function resetForm(config) {
+    const form = byId(config.formId);
+    form.reset();
+    if (config.table === "income") byId("income-date").value = localDateValue(new Date());
+    if (config.table === "expenses") byId("expense-date").value = localDateValue(new Date());
+    setFormMode(config, false);
+    if (state.editing && state.editing.table === config.table) state.editing = null;
   }
 
-  async function deleteItem(table, id) {
-    if (!state.client || !id) return;
-    showMessage("", "");
-    const { error } = await state.client.from(table).delete().eq("id", id);
-    if (error) {
-      showMessage("Couldn't delete this item: " + error.message, "error");
+  function cancelEdit(table, announce) {
+    const config = forms[table];
+    if (!config) return;
+    if (state.editing && state.editing.table !== table) return;
+    resetForm(config);
+    if (announce !== false) showMessage("Edit cancelled.", "info");
+  }
+
+  function startEdit(table, id) {
+    const config = forms[table];
+    if (!config || state.loading) return;
+    const record = state[config.collection].find((item) => String(item.id) === String(id));
+    if (!record) {
+      showMessage("This record is no longer available. Refresh the list and try again.", "error");
       return;
     }
-    await loadData();
+    if (state.editing && state.editing.table !== table) cancelEdit(state.editing.table, false);
+    const form = byId(config.formId);
+    config.fields.forEach((field) => {
+      const input = form.elements.namedItem(field);
+      if (input) input.value = record[field] == null ? "" : String(record[field]);
+    });
+    state.editing = { table, id: record.id };
+    setFormMode(config, true);
+    showMessage("Editing " + (record.source || record.name || record.item_name || record.title) + ". Update the form or cancel.", "info");
+    form.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
-  function changeView(viewName) {
-    document.querySelectorAll(".tab-button").forEach((button) => {
-      button.classList.toggle("is-active", button.dataset.view === viewName);
-      button.setAttribute("aria-current", button.dataset.view === viewName ? "page" : "false");
-    });
-    document.querySelectorAll(".content-view").forEach((section) => { section.hidden = section.id !== "view-" + viewName; });
+  async function submitForm(config, form) {
+    if (state.loading || !state.user) return;
+    const formData = new FormData(form);
+    const values = {};
+    config.fields.forEach((field) => { values[field] = formData.get(field); });
+    const isEditing = Boolean(state.editing && state.editing.table === config.table);
+    const record = isEditing
+      ? state[config.collection].find((item) => String(item.id) === String(state.editing.id)) : null;
+    if (isEditing && !record) {
+      showMessage("This record is no longer available. Refresh the list and try again.", "error");
+      return;
+    }
+    config.transform(values, record);
+    values.user_id = state.user.id;
+
+    const button = form.querySelector('button[type="submit"]');
+    const cancelButton = form.querySelector(".cancel-edit");
+    state.loading = true;
+    button.disabled = true;
+    cancelButton.disabled = true;
+    showMessage(isEditing ? "Updating…" : "Saving…", "info");
+    try {
+      const request = isEditing
+        ? state.client.from(config.table).update(values).eq("id", record.id)
+        : state.client.from(config.table).insert(values);
+      const { error } = await request;
+      if (error) throw error;
+      resetForm(config);
+      const loaded = await loadData(true);
+      if (loaded) showMessage(isEditing ? config.updated : config.added, "success");
+    } catch (error) {
+      showMessage(error.message || "Couldn't save this record. Please try again.", "error");
+    } finally {
+      state.loading = false;
+      button.disabled = false;
+      cancelButton.disabled = false;
+    }
+  }
+
+  async function runItemMutation(status, success, operation) {
+    if (state.loading) return;
+    state.loading = true;
+    showMessage(status, "info");
+    try {
+      const { error } = await operation();
+      if (error) throw error;
+      const loaded = await loadData(true);
+      if (loaded) showMessage(success, "success");
+    } catch (error) {
+      showMessage(error.message || "Couldn't update this record. Please try again.", "error");
+    } finally {
+      state.loading = false;
+    }
   }
 
   function bindEvents() {
@@ -310,55 +452,55 @@
 
     document.querySelectorAll(".tab-button").forEach((button) => button.addEventListener("click", () => changeView(button.dataset.view)));
     document.querySelectorAll("[data-go]").forEach((button) => button.addEventListener("click", () => changeView(button.dataset.go)));
+    byId("income-search").addEventListener("input", renderIncome);
     byId("expense-search").addEventListener("input", renderExpenses);
     byId("stock-search").addEventListener("input", renderStock);
     byId("shopping-search").addEventListener("input", renderShopping);
     byId("recipe-search").addEventListener("input", renderRecipes);
 
+    document.querySelectorAll(".cancel-edit").forEach((button) => {
+      button.addEventListener("click", () => cancelEdit(button.dataset.cancelEdit));
+    });
     document.addEventListener("click", (event) => {
+      const editButton = event.target.closest("[data-edit]");
+      if (editButton) {
+        startEdit(editButton.dataset.edit, editButton.dataset.id);
+        return;
+      }
       const deleteButton = event.target.closest("[data-delete]");
       if (deleteButton) {
-        deleteItem(deleteButton.dataset.delete, deleteButton.dataset.id);
+        runItemMutation("Deleting…", "Record deleted.", () =>
+          state.client.from(deleteButton.dataset.delete).delete().eq("id", deleteButton.dataset.id)
+        );
         return;
       }
       const toggleButton = event.target.closest("[data-toggle-shopping]");
       if (toggleButton) {
         const item = state.shopping.find((entry) => String(entry.id) === toggleButton.dataset.toggleShopping);
-        if (item) updateShopping(item);
+        if (item) runItemMutation("Updating shopping item…", "Shopping item updated.", () =>
+          state.client.from("shopping_items").update({ is_done: !item.is_done }).eq("id", item.id)
+        );
       }
     });
 
-    bindForm("expense-form", "expenses", ["name", "amount", "category", "expense_date"], (values) => {
-      values.name = values.name.trim();
-      values.amount = Number(values.amount);
+    Object.keys(forms).forEach((table) => {
+      const config = forms[table];
+      const form = byId(config.formId);
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        submitForm(config, form);
+      });
     });
-    bindForm("stock-form", "food_stock", ["item_name", "quantity", "expiry_date"], (values) => {
-      values.item_name = values.item_name.trim();
-      values.quantity = values.quantity.trim();
-      if (!values.expiry_date) values.expiry_date = null;
-    });
-    bindForm("shopping-form", "shopping_items", ["item_name", "quantity"], (values) => {
-      values.item_name = values.item_name.trim();
-      values.quantity = (values.quantity || "").trim();
-      values.is_done = false;
-    });
-    bindForm("recipe-form", "recipes", ["title", "ingredients", "steps"], (values) => {
-      values.title = values.title.trim();
-      values.ingredients = values.ingredients.trim();
-      values.steps = values.steps.trim();
-    });
+    byId("income-date").value = localDateValue(new Date());
     byId("expense-date").value = localDateValue(new Date());
   }
 
-  async function updateShopping(item) {
-    showMessage("", "");
-    const { error } = await state.client.from("shopping_items")
-      .update({ is_done: !item.is_done }).eq("id", item.id);
-    if (error) {
-      showMessage("Couldn't update this shopping item: " + error.message, "error");
-      return;
-    }
-    await loadData();
+  function changeView(viewName) {
+    document.querySelectorAll(".tab-button").forEach((button) => {
+      button.classList.toggle("is-active", button.dataset.view === viewName);
+      button.setAttribute("aria-current", button.dataset.view === viewName ? "page" : "false");
+    });
+    document.querySelectorAll(".content-view").forEach((section) => { section.hidden = section.id !== "view-" + viewName; });
   }
 
   function initialize() {

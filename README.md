@@ -1,6 +1,8 @@
-# Hostel Life Manager
+# Hostel Life Manager — Version 2
 
 A mobile-friendly hostel organizer built with plain HTML, CSS and JavaScript. Supabase JavaScript v2 is loaded from its CDN; there is no backend server.
+
+Version 2 adds income tracking, an income/expense/balance summary and editing for all saved records while retaining the original hostel tools and weekly food budget.
 
 ## Set up Supabase
 
@@ -10,7 +12,7 @@ A mobile-friendly hostel organizer built with plain HTML, CSS and JavaScript. Su
 4. In Supabase **Authentication → URL Configuration**, add the app's local and deployed URLs to the allowed redirect URLs. For GitHub Pages, this is typically `https://<username>.github.io/<repository>/`.
 5. In **Authentication → Providers → Email**, configure email confirmation as desired. When confirmation is enabled, new users are told to confirm their address before logging in.
 
-The app expects the existing `expenses`, `food_stock`, `shopping_items` and `recipes` tables and their Row Level Security policies. Ensure each table's policies let authenticated users select, insert, update and delete only their own rows. For example, policies should check `auth.uid() = user_id` for the table's `user_id` column. Keep RLS enabled.
+The app expects the existing `income`, `expenses`, `food_stock`, `shopping_items` and `recipes` tables and their Row Level Security policies. Ensure each table's policies let authenticated users select, insert, update and delete only their own rows. For example, policies should check `auth.uid() = user_id` for the table's `user_id` column. Keep RLS enabled.
 
 ## Run locally
 
@@ -34,7 +36,10 @@ GitHub Pages is static hosting; it does not need a build step or a backend serve
 ## Features
 
 - Email/password sign up, login and logout
-- Dashboard totals, weekly food spending and a ₹1,000 weekly food budget
-- Add, search and delete expenses; food stock; and recipes
+- Income records with source, amount, date and optional note; add, search, edit and delete
+- Dashboard totals for income, expenses and current balance (income minus expenses)
+- Add, search, edit and delete expenses, food stock, shopping items and recipes
+- Weekly food spending progress against the ₹1,000 limit
 - Food expiry warnings and a searchable shopping checklist with done/undo
-- Responsive dark interface, loading feedback and visible errors
+- Responsive dark interface with compact two-row navigation on iPhone-sized screens
+- Clear loading, success and error feedback
